@@ -88,13 +88,14 @@ async function searchFlights(q) {
       if (res.ok) { const d = await res.json(); for (const a of d.ac || []) found.set(a.hex, { ...a, src: d.source }); }
     } catch { /* välipalvelin ei vastannut */ }
   }
+  if (!found.size && !proxyUrl) return [{ grp: 'Lennot', ico: 'ℹ️', t: 'Lennon haku', s: 'Vaatii välipalvelimen (Lisää → Välipalvelin)', go: () => openPanel('more') }];
   return [...found.values()].map((a) => ({ grp: 'Lennot', ico: '✈️', t: a.flight || a.reg || a.hex,
     s: [a.reg, a.type, a.ground ? 'maassa' : a.alt != null ? `${Math.round(a.alt * 0.3048)} m` : ''].filter(Boolean).join(' · '),
     go: () => showFoundFlight(a) }));
 }
 async function searchShips(q) {
   const t = q.trim();
-  if (t.length < 3 || looksLikeFlight(t) && !/^\d{9}$/.test(t)) return [];
+  if (t.length < 4 || looksLikeFlight(t) && !/^\d{9}$/.test(t)) return [];
   let list;
   try { list = await getVessels(); } catch { return []; }
   const n = norm(t), out = [];
@@ -108,10 +109,10 @@ async function searchShips(q) {
 }
 let photonAbort = null;
 async function searchPhoton(q) {
-  if (q.trim().length < 3) return [];
+  if (q.trim().length < 3 || searchCoords(q).length) return [];
   photonAbort?.abort(); photonAbort = new AbortController();
   const c = map.getCenter();
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&limit=8`;
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&limit=8&zoom=${Math.max(6, Math.round(map.getZoom()))}&location_bias_scale=0.3`;
   const fc = await (await fetch(url, { signal: photonAbort.signal })).json();
   return fc.features.map((f) => {
     const p = f.properties, [lon, lat] = f.geometry.coordinates;
