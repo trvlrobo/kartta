@@ -110,6 +110,55 @@ async function fuel(origin, ctx) {
   return new Response(body, { headers });
 }
 
+// Oulun seudun latujen ja luistelukenttien kunnossapito (Fluent Progress / Oulun kaupunki, CC BY 4.0).
+// Kootaan kunnossapitokoneiden viimeisen ~2 vrk:n ajojäljet viivoiksi: { type, features: [LineString {op, unit, t}] }
+const LATU_API = 'https://oulu.fluentprogress.fi/LatuOulu/v1/snowplow';
+const SKIP_OPS = new Set(['Siirtymä', '']);
+function helsinkiToEpoch(s) {
+  // "2026-11-28 11:42:22" Suomen aikaa → epoch ms (kesä-/talviaika huomioiden)
+  const asUtc = Date.parse(s.replace(' ', 'T') + 'Z');
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Helsinki', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(asUtc)).reduce((o, p) => (o[p.type] = p.value, o), {});
+  const local = Date.parse(`${parts.year}-${parts.month}-${parts.day}T${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}:${parts.second}Z`);
+  return asUtc - (local - asUtc);
+}
+async function latutilanne(origin, ctx) {
+  const cacheKey = new Request('https://kartta-cache/latutilanne');
+  const cache = caches.default;
+  const headers = { 'Content-Type': 'application/json', ...cors(origin) };
+  const hit = await cache.match(cacheKey);
+  if (hit) return new Response(await hit.text(), { headers });
+  const now = Date.now(), since = now - 48 * 3600 * 1000;
+  const day = (t) => new Date(t + 2 * 3600 * 1000).toISOString().slice(0, 10);
+  const ures = await fetch(`${LATU_API}/query?since=48hours`);
+  const units = ures.ok ? await ures.json() : [];
+  const features = [];
+  for (const u of (Array.isArray(units) ? units : []).slice(0, 40)) {
+    const r = await fetch(`${LATU_API}/${u.id}/range?start=${day(since)}&end=${day(now)}`);
+    if (!r.ok) continue;
+    const pts = ((await r.json()).location_history || [])
+      .map((p) => {
+        const m = /\(([-\d.]+) ([-\d.]+)\)/.exec(p.coords || '');
+        return m ? { t: helsinkiToEpoch(p.timestamp), c: [+(+m[1]).toFixed(5), +(+m[2]).toFixed(5)], op: (p.events || [])[0] || '' } : null;
+      })
+      .filter((p) => p && p.t >= since && !SKIP_OPS.has(p.op))
+      .sort((a, b) => a.t - b.t);
+    // Yhdistetään peräkkäiset saman työn pisteet viivoiksi (katkaistaan yli 5 min tai 300 m aukoissa)
+    let cur = null;
+    const flush = () => { if (cur && cur.coords.length > 1) features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cur.coords }, properties: { op: cur.op, unit: u.name, t: cur.t } }); cur = null; };
+    for (const p of pts) {
+      const last = cur && cur.coords[cur.coords.length - 1];
+      const gapM = last ? Math.hypot((p.c[0] - last[0]) * 46000, (p.c[1] - last[1]) * 111000) : 0;
+      if (!cur || cur.op !== p.op || p.t - cur.t > 5 * 60000 || gapM > 300) { flush(); cur = { op: p.op, coords: [p.c], t: p.t }; }
+      else { if (gapM > 10) cur.coords.push(p.c); cur.t = p.t; }
+    }
+    flush();
+  }
+  const body = JSON.stringify({ type: 'FeatureCollection', generated: now, units: Array.isArray(units) ? units.length : 0, features });
+  ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'Cache-Control': 'max-age=300' } })));
+  return new Response(body, { headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
@@ -119,7 +168,8 @@ export default {
     if (url.pathname === '/lennot') return flights(url, origin, ctx);
     if (url.pathname === '/lento') return lookup(url, origin);
     if (url.pathname === '/polttoaine') return fuel(origin, ctx);
-    if (url.pathname === '/') return json({ ok: true, palvelu: 'Kartta-välipalvelin', versio: 3, polut: ['/lennot', '/lento', '/polttoaine'] }, 200, origin);
+    if (url.pathname === '/latutilanne') return latutilanne(origin, ctx);
+    if (url.pathname === '/') return json({ ok: true, palvelu: 'Kartta-välipalvelin', versio: 4, polut: ['/lennot', '/lento', '/polttoaine', '/latutilanne'] }, 200, origin);
     return json({ error: 'Ei löydy' }, 404, origin);
   },
 };

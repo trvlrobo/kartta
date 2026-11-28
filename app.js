@@ -807,7 +807,7 @@ const PANELS = {
       ['depth', '🌊 Syvyysalueet ja -käyrät', 'Traficom · näkyy zoomattuna · ei navigointikäyttöön'],
       ['seamarks', '⚓ Merimerkit ja väylät', 'OpenSeaMap'],
       ['fuel', '⛽ Polttoainehinnat', 'Litrahinta.net · vihreä = halpa, punainen = kallis, harmaa = yli 2 vk vanha'],
-      ['ladut', '⛷️ Hiihtoladut', 'LIPAS, koko Suomi · keltainen reunus = valaistu'],
+      ['ladut', '⛷️ Hiihtoladut', 'LIPAS, koko Suomi · keltainen reunus = valaistu · Oulun seutu: vihreä jälki = hoidettu (tummempi = tuoreempi)'],
       ['luistelu', '⛸️ Tekojäät ja luistelupaikat', 'LIPAS · tummansininen = tekojää, vaalea = luistelukenttä/kaukalo'],
       ['kelkka', '🛷 Moottorikelkkareitit ja -urat', 'LIPAS · tumma = virallinen reitti, vaalea katkoviiva = ura'],
     ];
