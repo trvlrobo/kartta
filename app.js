@@ -15,9 +15,14 @@ const MODES = {
 };
 const PLACE_ICONS = ['📍', '🏠', '⛺', '🎣', '⛽', '🍴', '⚓', '⛷️', '🅿️', '⭐'];
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-const DEPTH_WMS = 'https://julkinen.traficom.fi/inspirepalvelu/rajoitettu/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap'
-  + '&LAYERS=Syvyysalue_a,Syvyyskayra_v,Syvyyspiste_p&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}'
-  + '&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true';
+// Traficomin syvyystasot: palvelun tasonimet ovat vaihdelleet, joten kokeillaan vaihtoehdot järjestyksessä
+const DEPTH_CANDIDATES = [
+  ['rajoitettu', 'DepthArea_A,DepthContour_L,Sounding_P'],
+  ['rajoitettu', 'Syvyysalue_a,Syvyyskayra_v,Syvyyspiste_p'],
+  ['avoin', 'DepthArea_A,DepthContour_L,Sounding_P'],
+  ['avoin', 'Syvyysalue_a,Syvyyskayra_v,Syvyyspiste_p'],
+].map(([svc, layers]) => `https://julkinen.traficom.fi/inspirepalvelu/${svc}/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap`
+  + `&LAYERS=${layers}&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=true`);
 const SEAMARK_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png';
 
 // ---------- Tallennus (puhelimen muisti) ----------
@@ -112,9 +117,6 @@ const emptyFC = () => ({ type: 'FeatureCollection', features: [] });
 
 map.on('load', () => {
   // Rasteritasot (syvyys ja merimerkit) alimmaksi omista tasoista
-  map.addSource('depth', { type: 'raster', tiles: [DEPTH_WMS], tileSize: 256, minzoom: 8,
-    attribution: 'Lähde: Traficom. Ei navigointikäyttöön. Ei täytä virallisen merikartan vaatimuksia.' });
-  map.addLayer({ id: 'depth', type: 'raster', source: 'depth', minzoom: 8, paint: { 'raster-opacity': 0.85 } });
   map.addSource('seamarks', { type: 'raster', tiles: [SEAMARK_TILES], tileSize: 256, minzoom: 9, maxzoom: 18,
     attribution: '© OpenSeaMap' });
   map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9 });
@@ -525,8 +527,44 @@ async function showShipPopup(f) {
 let shipMoveT = null;
 map.on('moveend', () => { if (layerState.ships) { clearTimeout(shipMoveT); shipMoveT = setTimeout(loadShips, 600); } });
 
+// ---------- Syvyystiedot (Traficom) ----------
+let depthState = 'none'; // none | testing | ok | failed
+async function setupDepth() {
+  if (depthState === 'ok' || depthState === 'testing') return;
+  depthState = 'testing';
+  // Testiruutu Helsingin edustalta (EPSG:3857)
+  const bbox = '2770000,8430000,2790000,8450000';
+  const errors = [];
+  for (const tpl of DEPTH_CANDIDATES) {
+    const url = tpl.replace('{bbox-epsg-3857}', bbox);
+    try {
+      const res = await fetch(url);
+      const type = res.headers.get('content-type') || '';
+      if (res.ok && type.startsWith('image/')) {
+        const before = map.getLayer('seamarks') ? 'seamarks' : undefined;
+        map.addSource('depth', { type: 'raster', tiles: [tpl], tileSize: 256, minzoom: 8,
+          attribution: 'Lähde: Traficom. Ei navigointikäyttöön. Ei täytä virallisen merikartan vaatimuksia.' });
+        map.addLayer({ id: 'depth', type: 'raster', source: 'depth', minzoom: 8, paint: { 'raster-opacity': 0.85 } }, before);
+        depthState = 'ok'; applyLayers(); return;
+      }
+      const txt = (await res.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+      errors.push(`${res.status}: ${txt || type}`);
+    } catch (e) {
+      errors.push('esto (CORS) tai verkkovirhe');
+    }
+  }
+  depthState = 'failed';
+  const msg = errors.every((e) => e.startsWith('esto'))
+    ? 'Syvyystiedot: Traficomin palvelu ei salli hakua suoraan selaimesta. Tarvitaan välipalvelin.'
+    : 'Syvyystiedot eivät latautuneet: ' + errors[errors.length - 1];
+  depthError = msg; toast(msg, 8000);
+  if (currentPanel === 'layers') openPanel('layers');
+}
+let depthError = '';
+
 // ---------- Tasojen näkyvyys ----------
 function applyLayers() {
+  if (layerState.depth && depthState === 'none') setupDepth();
   const vis = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   vis('cams', layerState.cams); vis('ships', layerState.ships); vis('depth', layerState.depth); vis('seamarks', layerState.seamarks);
   if (layerState.cams) loadCams();
@@ -603,6 +641,7 @@ const PANELS = {
       cb.onchange = () => setLayer(key, cb.checked);
       body.append(el('label', { class: 'toggle', for: 'l-' + key }, cb, el('div', {}, el('div', {}, label), el('div', { class: 'sub' }, sub))));
     }
+    if (depthError) body.append(el('div', { class: 'note', style: 'color:#c1121f' }, depthError));
     body.append(el('div', { class: 'note' }, 'Tulossa: navigointi, lentoliikenne ja dieselin hinnat.'));
   },
   more(body) {

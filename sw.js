@@ -1,6 +1,6 @@
 // Välimuisti sovelluksen kuorelle: avautuu myös heikolla yhteydellä.
 // Karttaruudut ja rajapintadata haetaan aina verkosta.
-const CACHE = 'kartta-v1';
+const CACHE = 'kartta-v2';
 const SHELL = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 
