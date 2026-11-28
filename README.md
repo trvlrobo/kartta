@@ -1,1 +1,27 @@
-# kartta
+# Kartta
+
+Oma karttaäppi omaan käyttöön (PWA, toimii Androidin kotinäytöltä).
+
+## Vaihe 1 – mukana
+- **Omat paikat**: lisäys nykyisestä sijainnista, kartalta tai pitkällä painalluksella; kuvake ja muistiinpano
+- **Reitit**: GPS-nauhoitus tai piirto käsin, kulkutavat kävely, pyörä, maastopyörä, moottorikelkka, auto; GPX-vienti ja -tuonti
+- **Kelikamerat** (Fintraffic Digitraffic)
+- **Laivaliikenne AIS** (Fintraffic Digitraffic, Itämeri)
+- **Syvyysalueet ja -käyrät** (Traficom WMS)
+- **Merimerkit** (OpenSeaMap)
+- Varmuuskopio JSON-tiedostona
+
+## Tulossa
+- Navigointi kulkutavoittain (BRouter / OSRM)
+- Lentoliikenne (OpenSky, vaatii pienen välipalvelimen tunnuksille)
+- Dieselin halvimmat hinnat lähistöllä
+
+## Tekniikka
+Pelkkää HTML/CSS/JS:ää, ei käännösvaihetta. MapLibre GL + OpenFreeMap-taustakartta.
+Paikat ja reitit tallentuvat vain puhelimen selaimen muistiin (localStorage).
+
+## Lähteet ja lisenssit
+- Kartta: [OpenFreeMap](https://openfreemap.org), © OpenStreetMap-tekijät
+- Kelikamerat ja AIS: Fintraffic / digitraffic.fi, CC BY 4.0
+- Syvyystiedot: Traficom, CC BY 4.0. *Ei navigointikäyttöön. Ei täytä virallisen merikartan vaatimuksia.*
+- Merimerkit: OpenSeaMap

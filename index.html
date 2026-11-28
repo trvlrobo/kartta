@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d3557">
+  <title>Kartta</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map"></div>
+  <div id="crosshair" hidden>+</div>
+
+  <!-- Tallennuksen tilapalkki -->
+  <div id="recbar" hidden>
+    <span id="rec-dot"></span>
+    <span id="rec-info">0,00 km · 0:00</span>
+    <button id="rec-stop" class="btn danger">Lopeta</button>
+  </div>
+
+  <!-- Piirtotilan palkki -->
+  <div id="drawbar" hidden>
+    <span id="draw-info">Napauta karttaa: 0 pistettä · 0,00 km</span>
+    <button id="draw-undo" class="btn">↶</button>
+    <button id="draw-done" class="btn primary">Valmis</button>
+    <button id="draw-cancel" class="btn">✕</button>
+  </div>
+
+  <!-- Paikan lisäyspalkki -->
+  <div id="placebar" hidden>
+    <span>Siirrä kartta ristikon kohdalle</span>
+    <button id="place-here" class="btn primary">Lisää tähän</button>
+    <button id="place-cancel" class="btn">✕</button>
+  </div>
+
+  <nav id="toolbar">
+    <button data-panel="places">📍<span>Paikat</span></button>
+    <button data-panel="routes">🛤️<span>Reitit</span></button>
+    <button data-panel="layers">🗂️<span>Tasot</span></button>
+    <button data-panel="more">⚙️<span>Lisää</span></button>
+  </nav>
+
+  <section id="panel" hidden>
+    <header><h2 id="panel-title"></h2><button id="panel-close" class="btn">✕</button></header>
+    <div id="panel-body"></div>
+  </section>
+
+  <dialog id="dlg">
+    <form method="dialog" id="dlg-form">
+      <h3 id="dlg-title"></h3>
+      <div id="dlg-body"></div>
+      <menu>
+        <button value="cancel" class="btn">Peruuta</button>
+        <button value="ok" id="dlg-ok" class="btn primary">Tallenna</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toast" hidden></div>
+  <input type="file" id="file-input" accept=".gpx,.json,.geojson,application/gpx+xml,application/json" hidden>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
