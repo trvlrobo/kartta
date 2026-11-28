@@ -603,10 +603,35 @@ function showFlightPopup(f) {
   const links = el('div', { class: 'actions', style: 'margin-top:8px' });
   if (a.flight) links.append(el('a', { class: 'btn small', href: `https://www.flightradar24.com/${encodeURIComponent(a.flight)}`, target: '_blank', rel: 'noopener' }, 'Flightradar24 ↗'));
   if (a.hex) links.append(el('a', { class: 'btn small', href: `https://globe.airplanes.live/?icao=${a.hex}`, target: '_blank', rel: 'noopener' }, 'Reitti & historia ↗'));
-  openPopup(f.geometry.coordinates, el('div', { class: 'popup' },
-    el('h3', {}, `✈️ ${a.flight || a.reg || a.hex}`),
-    el('table', {}, rows.map(([k, v]) => el('tr', {}, el('td', {}, k), el('td', {}, v)))), links,
-    el('div', { class: 'sub' }, `Lähde: ${a.src} (ADS-B, vapaaehtoisten vastaanottimet)`)));
+  const title = el('h3', {}, `✈️ ${a.flight || a.reg || a.hex}`);
+  const table = el('table', {}, rows.map(([k, v]) => el('tr', {}, el('td', {}, k), el('td', {}, v))));
+  const srcNote = el('div', { class: 'sub' }, `Lähde: ${a.src} (ADS-B, vapaaehtoisten vastaanottimet)`);
+  openPopup(f.geometry.coordinates, el('div', { class: 'popup' }, title, table, links, srcNote));
+  if (a.flight) addFlightRoute(a.flight, title, table, srcNote);
+}
+
+// Lentoyhtiö, reitti ja lennon numero kutsutunnuksesta (adsbdb.com, avoin reittitietokanta)
+const routeCache = new Map();
+async function addFlightRoute(callsign, title, table, srcNote) {
+  let r = routeCache.get(callsign);
+  if (r === undefined) {
+    try {
+      const res = await fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(callsign)}`);
+      r = res.ok ? (await res.json()).response?.flightroute || null : null;
+    } catch { r = null; }
+    routeCache.set(callsign, r);
+  }
+  if (!r || !table.isConnected) return;
+  const ap = (x) => x ? `${x.municipality || x.name} (${x.iata_code || x.icao_code})` : '?';
+  const add = (k, v, first) => { const tr = el('tr', {}, el('td', {}, k), el('td', {}, v)); first ? table.prepend(tr) : table.append(tr); };
+  // Numeerisesta tunnuksesta saadaan lennon numero (FIN535 → AY535); kirjaimellisista (FIN9PE) ei
+  const icaoAl = r.airline?.icao, iataAl = r.airline?.iata;
+  const m = icaoAl && callsign.startsWith(icaoAl) ? callsign.slice(icaoAl.length).match(/^0*(\d{1,4})$/) : null;
+  const flightNo = m && iataAl ? iataAl + m[1] : null;
+  if (r.origin || r.destination) add('Reitti', `${ap(r.origin)} → ${ap(r.destination)}`, true);
+  if (flightNo) { add('Lento', flightNo, true); title.textContent = `✈️ ${flightNo}`; }
+  if (r.airline?.name) add('Lentoyhtiö', r.airline.name, true);
+  srcNote.textContent += ' · Reitti: adsbdb.com';
 }
 let flightMoveT = null;
 map.on('moveend', () => { if (layerState.flights) { clearTimeout(flightMoveT); flightMoveT = setTimeout(loadFlights, 600); } });
