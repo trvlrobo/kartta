@@ -8,7 +8,7 @@
  */
 
 // Vain oma äppi saa käyttää palvelinta: GitHub Pages ja Cloudflare Pages (vellukartta.pages.dev ja sen esikatselut)
-const ALLOWED_ORIGINS = ['https://trvlrobo.github.io'];
+const ALLOWED_ORIGINS = ['https://trvlrobo.github.io', 'https://vellukartta.velupekka.workers.dev'];
 const ALLOWED_PATTERN = /^https:\/\/([a-z0-9-]+\.)?vellukartta\.pages\.dev$/;
 const isAllowed = (o) => ALLOWED_ORIGINS.includes(o) || ALLOWED_PATTERN.test(o);
 
