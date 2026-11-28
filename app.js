@@ -623,7 +623,8 @@ async function addFlightRoute(callsign, title, table, srcNote) {
     } catch { r = null; }
     routeCache.set(callsign, r);
   }
-  if (!r || !table.isConnected) return;
+  if (!table.isConnected) return;
+  if (!r) { table.append(el('tr', {}, el('td', {}, 'Reitti'), el('td', {}, 'ei tiedossa'))); return; }
   const ap = (x) => x ? `${x.municipality || x.name} (${x.iata_code || x.icao_code})` : '?';
   const add = (k, v, first) => { const tr = el('tr', {}, el('td', {}, k), el('td', {}, v)); first ? table.prepend(tr) : table.append(tr); };
   // Numeerisesta tunnuksesta saadaan lennon numero (FIN535 → AY535); kirjaimellisista (FIN9PE) ei

@@ -1,7 +1,7 @@
 // Välimuisti sovelluksen kuorelle: avautuu myös heikolla yhteydellä.
 // Karttaruudut ja rajapintadata haetaan aina verkosta.
-const CACHE = 'kartta-v9';
-const SHELL = ['./', 'index.html', 'app.js?v=9', 'style.css?v=9', 'search.js?v=9', 'data/airports.json?v=1', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+const CACHE = 'kartta-v10';
+const SHELL = ['./', 'index.html', 'app.js?v=10', 'style.css?v=10', 'search.js?v=10', 'data/airports.json?v=1', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 
 self.addEventListener('install', (e) => {
@@ -16,7 +16,8 @@ self.addEventListener('fetch', (e) => {
   const isShell = url.origin === location.origin || url.hostname === 'unpkg.com';
   if (e.request.method !== 'GET' || !isShell) return;
   // Verkko ensin, välimuisti varalla
-  e.respondWith(fetch(e.request).then((res) => {
+  const req = url.origin === location.origin ? new Request(e.request, { cache: 'no-cache' }) : e.request;
+  e.respondWith(fetch(req).then((res) => {
     const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return res;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
