@@ -33,7 +33,9 @@ const store = {
 let places = store.get('places', []);
 let routes = store.get('routes', []);
 let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false, kelkka: false });
-let proxyUrl = store.get('proxy', '');
+// Oletusvälipalvelin: toimii kaikilla ilman erillistä asetusta (asetuksista voi vaihtaa)
+const DEFAULT_PROXY = 'https://kartta.velupekka.workers.dev';
+let proxyUrl = store.get('proxy', '') || DEFAULT_PROXY;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // ---------- Apurit ----------
@@ -815,9 +817,9 @@ const PANELS = {
         el('button', { class: 'btn primary', onclick: async () => {
           const v = proxyInput.value.trim().replace(/\/$/, '');
           if (v && !/^https:\/\//.test(v)) return toast('Osoitteen pitää alkaa https://');
-          proxyUrl = v; store.set('proxy', v); flightWarned = false;
-          if (!v) return toast('Välipalvelin poistettu');
-          try { const r = await fetch(v + '/'); const d = await r.json(); toast(d.ok ? 'Välipalvelin toimii ✓' : 'Vastaus outo'); }
+          proxyUrl = v || DEFAULT_PROXY; store.set('proxy', v); flightWarned = false; proxyInput.value = proxyUrl;
+          if (!v) toast('Oletusvälipalvelin käytössä');
+          try { const r = await fetch(proxyUrl + '/'); const d = await r.json(); toast(d.ok ? 'Välipalvelin toimii ✓' : 'Vastaus outo'); }
           catch { toast('Välipalvelimeen ei saatu yhteyttä', 5000); }
           applyLayers();
         } }, 'Tallenna ja testaa')));
