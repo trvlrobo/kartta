@@ -615,7 +615,7 @@ map.on('moveend', () => { if (layerState.flights) { clearTimeout(flightMoveT); f
 const kelkkaFeatures = new Map(), kelkkaCells = new Set();
 let kelkkaBusy = false;
 async function loadKelkka() {
-  if (!layerState.kelkka || kelkkaBusy) return;
+  if (!layerState.kelkka || kelkkaBusy || !map.getSource('kelkka')) return;
   if (map.getZoom() < 7) { toast('Kelkkareitit näkyvät lähempää (zoomaa sisään)'); return; }
   const b = map.getBounds(), cells = [];
   for (let x = Math.floor(b.getWest()); x < Math.ceil(b.getEast()); x++)
