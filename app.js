@@ -32,7 +32,7 @@ const store = {
 };
 let places = store.get('places', []);
 let routes = store.get('routes', []);
-let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false, kelkka: false });
+let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false, kelkka: false, fuel: false });
 // Oletusvälipalvelin: toimii kaikilla ilman erillistä asetusta (asetuksista voi vaihtaa)
 const DEFAULT_PROXY = 'https://kartta.velupekka.workers.dev';
 let proxyUrl = store.get('proxy', '') || DEFAULT_PROXY;
@@ -729,6 +729,7 @@ function applyLayers() {
   vis('flights', layerState.flights);
   for (const id of ['kelkka', 'kelkka-casing', 'kelkka-ura']) vis(id, layerState.kelkka);
   if (layerState.kelkka) loadKelkka();
+  if (typeof applyFuelLayer === 'function' && (layerState.fuel || fuelReady)) applyFuelLayer();
   clearInterval(flightTimer);
   if (layerState.flights) { loadFlights(); flightTimer = setInterval(() => document.visibilityState === 'visible' && loadFlights(), 15000); }
   if (layerState.depth && map.getZoom() < 8) toast('Syvyystiedot näkyvät lähempää (zoomaa sisään)');
@@ -745,7 +746,7 @@ function openPanel(name) {
   currentPanel = name;
   document.querySelectorAll('#toolbar button').forEach((b) => b.classList.toggle('active', b.dataset.panel === name));
   const body = $('#panel-body'); body.innerHTML = '';
-  const titles = { places: 'Omat paikat', routes: 'Reitit', layers: 'Karttatasot', more: 'Lisää' };
+  const titles = { places: 'Omat paikat', routes: 'Reitit', layers: 'Karttatasot', fuel: 'Polttoaine', more: 'Lisää' };
   $('#panel-title').textContent = titles[name];
   PANELS[name](body);
   $('#panel').hidden = false;
@@ -754,6 +755,7 @@ $('#panel-close').onclick = closePanel;
 document.querySelectorAll('#toolbar button').forEach((b) => (b.onclick = () => (currentPanel === b.dataset.panel ? closePanel() : openPanel(b.dataset.panel))));
 
 const PANELS = {
+  fuel(body) { renderFuelPanel(body); },
   places(body) {
     body.append(el('div', { class: 'actions' },
       el('button', { class: 'btn primary', onclick: addPlaceFromGps }, '📍 Nykyinen sijainti'),
@@ -797,6 +799,7 @@ const PANELS = {
       ['flights', '✈️ Lentoliikenne (ADS-B)', proxyUrl ? 'Päivittyy 15 s välein · max 460 km säteellä' : 'Vaatii välipalvelimen: Lisää → Välipalvelin'],
       ['depth', '🌊 Syvyysalueet ja -käyrät', 'Traficom · näkyy zoomattuna · ei navigointikäyttöön'],
       ['seamarks', '⚓ Merimerkit ja väylät', 'OpenSeaMap'],
+      ['fuel', '⛽ Polttoainehinnat', 'Litrahinta.net · vihreä = halpa, punainen = kallis, harmaa = yli 2 vk vanha'],
       ['kelkka', '🛷 Moottorikelkkareitit ja -urat', 'LIPAS · tumma = virallinen reitti, vaalea katkoviiva = ura'],
     ];
     for (const [key, label, sub] of items) {
@@ -805,7 +808,7 @@ const PANELS = {
       body.append(el('label', { class: 'toggle', for: 'l-' + key }, cb, el('div', {}, el('div', {}, label), el('div', { class: 'sub' }, sub))));
     }
     if (depthError) body.append(el('div', { class: 'note', style: 'color:#c1121f' }, depthError));
-    body.append(el('div', { class: 'note' }, 'Tulossa: navigointi ja dieselin hinnat.'));
+    body.append(el('div', { class: 'note' }, 'Navigointi: avaa paikka, hakutulos tai asema ja paina 🧭 Navigoi.'));
   },
   more(body) {
     const proxyInput = el('input', { type: 'url', placeholder: 'https://kartta.xxx.workers.dev',

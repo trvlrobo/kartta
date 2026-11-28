@@ -94,6 +94,20 @@ async function lookup(url, origin) {
   return json({ source, ac: [...found.values()] }, 200, origin);
 }
 
+// Polttoainehinnat: Litrahinta.net avoin rajapinta (käyttäjien ilmoittamat hinnat). Mainitse lähde.
+async function fuel(origin, ctx) {
+  const cacheKey = new Request('https://kartta-cache/polttoaine');
+  const cache = caches.default;
+  const hit = await cache.match(cacheKey);
+  const headers = { 'Content-Type': 'application/json', ...cors(origin) };
+  if (hit) return new Response(await hit.text(), { headers });
+  const res = await fetch('https://litrahinta.net/api/kartta.json', { headers: { 'User-Agent': 'kartta-pwa (oma kaytto)' } });
+  if (!res.ok) return json({ error: 'Hintoja ei saatu', status: res.status }, 502, origin);
+  const body = await res.text();
+  ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'Cache-Control': 'max-age=300' } })));
+  return new Response(body, { headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
@@ -102,7 +116,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/lennot') return flights(url, origin, ctx);
     if (url.pathname === '/lento') return lookup(url, origin);
-    if (url.pathname === '/') return json({ ok: true, palvelu: 'Kartta-välipalvelin', versio: 2, polut: ['/lennot', '/lento'] }, 200, origin);
+    if (url.pathname === '/polttoaine') return fuel(origin, ctx);
+    if (url.pathname === '/') return json({ ok: true, palvelu: 'Kartta-välipalvelin', versio: 3, polut: ['/lennot', '/lento', '/polttoaine'] }, 200, origin);
     return json({ error: 'Ei löydy' }, 404, origin);
   },
 };

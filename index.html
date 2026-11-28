@@ -9,7 +9,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <div id="map"></div>
@@ -49,6 +49,7 @@
     <button data-panel="places">📍<span>Paikat</span></button>
     <button data-panel="routes">🛤️<span>Reitit</span></button>
     <button data-panel="layers">🗂️<span>Tasot</span></button>
+    <button data-panel="fuel">⛽<span>Polttoaine</span></button>
     <button data-panel="more">⚙️<span>Lisää</span></button>
   </nav>
 
@@ -72,7 +73,9 @@
   <input type="file" id="file-input" accept=".gpx,.json,.geojson,application/gpx+xml,application/json" hidden>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=10"></script>
-  <script src="search.js?v=10"></script>
+  <script src="app.js?v=11"></script>
+  <script src="search.js?v=11"></script>
+  <script src="nav.js?v=11"></script>
+  <script src="fuel.js?v=11"></script>
 </body>
 </html>

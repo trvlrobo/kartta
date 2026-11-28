@@ -15,9 +15,9 @@ Oma karttaäppi omaan käyttöön (PWA, toimii Androidin kotinäytöltä).
 - Varmuuskopio JSON-tiedostona
 
 ## Tulossa
-- Navigointi kulkutavoittain (BRouter / OSRM)
+- Polttoaineen hinnat (Litrahinta.net, välipalvelimen kautta)
 
-- Dieselin halvimmat hinnat lähistöllä
+- Navigointi: auto, pyörä, kävely (OSRM), maastopyörä (BRouter), puheopastus suomeksi
 
 ## Tekniikka
 Pelkkää HTML/CSS/JS:ää, ei käännösvaihetta. MapLibre GL + OpenFreeMap-taustakartta.
