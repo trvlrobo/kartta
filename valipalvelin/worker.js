@@ -7,9 +7,9 @@
  * GET /lennot?lat=60.3&lon=24.9&dist=100   (dist merimaileina, max 250)
  */
 
-// Vain oma äppi saa käyttää palvelinta: GitHub Pages ja Cloudflare Pages (vellukartta.pages.dev ja sen esikatselut)
+// Vain oma äppi saa käyttää palvelinta: GitHub Pages ja Cloudflare Pages (vellunkartta.pages.dev ja sen esikatselut)
 const ALLOWED_ORIGINS = ['https://trvlrobo.github.io', 'https://vellukartta.velupekka.workers.dev'];
-const ALLOWED_PATTERN = /^https:\/\/([a-z0-9-]+\.)?vellukartta\.pages\.dev$/;
+const ALLOWED_PATTERN = /^https:\/\/([a-z0-9-]+\.)?vellun?kartta\.pages\.dev$/;
 const isAllowed = (o) => ALLOWED_ORIGINS.includes(o) || ALLOWED_PATTERN.test(o);
 
 // Avoimet ADS-B-lähteet, kokeillaan järjestyksessä (kaikki readsb-yhteensopivia)
