@@ -10,6 +10,7 @@ Oma karttaäppi omaan käyttöön (PWA, toimii Androidin kotinäytöltä).
 - **Syvyysalueet ja -käyrät** (Traficom WMS)
 - **Merimerkit** (OpenSeaMap)
 - **Moottorikelkkareitit ja -urat** (LIPAS, CC BY 4.0)
+- **Hiihtoladut sekä tekojäät ja luistelupaikat** (LIPAS, CC BY 4.0)
 - **Haku**: paikat ja yritykset (Photon/OSM), lentokentät (OurAirports), lennot, laivat, omat paikat, koordinaatit
 - **Lentoliikenne** ADS-B (vaatii välipalvelimen, ks. `valipalvelin/`)
 - Varmuuskopio JSON-tiedostona

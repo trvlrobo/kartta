@@ -32,7 +32,7 @@ const store = {
 };
 let places = store.get('places', []);
 let routes = store.get('routes', []);
-let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false, kelkka: false, fuel: false });
+let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false, kelkka: false, fuel: false, ladut: false, luistelu: false });
 // Oletusvälipalvelin: toimii kaikilla ilman erillistä asetusta (asetuksista voi vaihtaa)
 const DEFAULT_PROXY = 'https://kartta.velupekka.workers.dev';
 let proxyUrl = store.get('proxy', '') || DEFAULT_PROXY;
@@ -735,6 +735,7 @@ function applyLayers() {
   vis('flights', layerState.flights);
   for (const id of ['kelkka', 'kelkka-casing', 'kelkka-ura']) vis(id, layerState.kelkka);
   if (layerState.kelkka) loadKelkka();
+  if (typeof applyLipasLayers === 'function' && (layerState.ladut || layerState.luistelu || lipasReady)) applyLipasLayers();
   if (typeof applyFuelLayer === 'function' && (layerState.fuel || fuelReady)) applyFuelLayer();
   clearInterval(flightTimer);
   if (layerState.flights) { loadFlights(); flightTimer = setInterval(() => document.visibilityState === 'visible' && loadFlights(), 15000); }
@@ -806,6 +807,8 @@ const PANELS = {
       ['depth', '🌊 Syvyysalueet ja -käyrät', 'Traficom · näkyy zoomattuna · ei navigointikäyttöön'],
       ['seamarks', '⚓ Merimerkit ja väylät', 'OpenSeaMap'],
       ['fuel', '⛽ Polttoainehinnat', 'Litrahinta.net · vihreä = halpa, punainen = kallis, harmaa = yli 2 vk vanha'],
+      ['ladut', '⛷️ Hiihtoladut', 'LIPAS, koko Suomi · keltainen reunus = valaistu'],
+      ['luistelu', '⛸️ Tekojäät ja luistelupaikat', 'LIPAS · tummansininen = tekojää, vaalea = luistelukenttä/kaukalo'],
       ['kelkka', '🛷 Moottorikelkkareitit ja -urat', 'LIPAS · tumma = virallinen reitti, vaalea katkoviiva = ura'],
     ];
     for (const [key, label, sub] of items) {
