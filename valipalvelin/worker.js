@@ -129,12 +129,12 @@ async function latutilanne(origin, ctx) {
   const hit = await cache.match(cacheKey);
   if (hit) return new Response(await hit.text(), { headers });
   const now = Date.now(), since = now - 48 * 3600 * 1000;
-  const day = (t) => new Date(t + 2 * 3600 * 1000).toISOString().slice(0, 10);
   const ures = await fetch(`${LATU_API}/query?since=48hours`);
   const units = ures.ok ? await ures.json() : [];
   const features = [];
   for (const u of (Array.isArray(units) ? units : []).slice(0, 40)) {
-    const r = await fetch(`${LATU_API}/${u.id}/range?start=${day(since)}&end=${day(now)}`);
+    // Viimeiset 1500 sijaintia (~8 h ajoa) riittää 48 h:n jäljeksi ja pitää CPU-ajan pienenä
+    const r = await fetch(`${LATU_API}/${u.id}?history=1500`);
     if (!r.ok) continue;
     const pts = ((await r.json()).location_history || [])
       .map((p) => {
