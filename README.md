@@ -9,6 +9,7 @@ Oma karttaäppi omaan käyttöön (PWA, toimii Androidin kotinäytöltä).
 - **Laivaliikenne AIS** (Fintraffic Digitraffic, Itämeri)
 - **Syvyysalueet ja -käyrät** (Traficom WMS)
 - **Merimerkit** (OpenSeaMap)
+- **Moottorikelkkareitit ja -urat** (LIPAS, CC BY 4.0)
 - **Lentoliikenne** ADS-B (vaatii välipalvelimen, ks. `valipalvelin/`)
 - Varmuuskopio JSON-tiedostona
 

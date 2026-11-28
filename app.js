@@ -32,7 +32,7 @@ const store = {
 };
 let places = store.get('places', []);
 let routes = store.get('routes', []);
-let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false });
+let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false, kelkka: false });
 let proxyUrl = store.get('proxy', '');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -122,6 +122,16 @@ map.on('load', () => {
     attribution: '© OpenSeaMap' });
   map.addLayer({ id: 'seamarks', type: 'raster', source: 'seamarks', minzoom: 9 });
 
+  // Moottorikelkkareitit ja -urat (LIPAS)
+  map.addSource('kelkka', { type: 'geojson', data: emptyFC(), attribution: 'Kelkkareitit: LIPAS, Jyväskylän yliopisto (CC BY 4.0)' });
+  map.addLayer({ id: 'kelkka-casing', type: 'line', source: 'kelkka', layout: { 'line-join': 'round' },
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3, 13, 7], 'line-opacity': 0.8 } });
+  map.addLayer({ id: 'kelkka', type: 'line', source: 'kelkka', layout: { 'line-join': 'round' },
+    paint: { 'line-color': ['match', ['get', 'tyyppikoodi'], 4421, '#7b2cbf', '#c77dff'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.5, 13, 4] } });
+  map.addLayer({ id: 'kelkka-ura', type: 'line', source: 'kelkka', filter: ['==', ['get', 'tyyppikoodi'], 4422],
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.8, 13, 2], 'line-dasharray': [2, 3] } });
+
   // Reitit
   map.addSource('routes', { type: 'geojson', data: emptyFC() });
   map.addLayer({ id: 'routes-casing', type: 'line', source: 'routes',
@@ -179,11 +189,15 @@ map.on('load', () => {
   map.on('click', 'cams', (e) => { if (!drawing && !placing) showCamPopup(e.features[0]); });
   map.on('click', 'ships', (e) => { if (!drawing && !placing) showShipPopup(e.features[0]); });
   map.on('click', 'flights', (e) => { if (!drawing && !placing) showFlightPopup(e.features[0]); });
+  map.on('click', 'kelkka', (e) => {
+    if (drawing || placing || map.queryRenderedFeatures(e.point, { layers: ['places', 'cams', 'ships', 'flights'] }).length) return;
+    showKelkkaPopup(e.features[0], e.lngLat);
+  });
   map.on('click', 'routes', (e) => {
     if (drawing || placing) return;
     const r = routes.find((x) => x.id === e.features[0].properties.id); if (r) showRoutePopup(r, e.lngLat);
   });
-  for (const id of ['places', 'cams', 'ships', 'flights', 'routes']) {
+  for (const id of ['places', 'cams', 'ships', 'flights', 'routes', 'kelkka']) {
     map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
   }
@@ -596,6 +610,50 @@ function showFlightPopup(f) {
 let flightMoveT = null;
 map.on('moveend', () => { if (layerState.flights) { clearTimeout(flightMoveT); flightMoveT = setTimeout(loadFlights, 600); } });
 
+// ---------- Moottorikelkkareitit (LIPAS WFS) ----------
+// Haetaan 1°×1° ruuduittain vain näkyvältä alueelta; kerran haettu ruutu muistetaan.
+const kelkkaFeatures = new Map(), kelkkaCells = new Set();
+let kelkkaBusy = false;
+async function loadKelkka() {
+  if (!layerState.kelkka || kelkkaBusy) return;
+  if (map.getZoom() < 7) { toast('Kelkkareitit näkyvät lähempää (zoomaa sisään)'); return; }
+  const b = map.getBounds(), cells = [];
+  for (let x = Math.floor(b.getWest()); x < Math.ceil(b.getEast()); x++)
+    for (let y = Math.floor(b.getSouth()); y < Math.ceil(b.getNorth()); y++)
+      if (!kelkkaCells.has(`${x},${y}`) && x >= 19 && x <= 31 && y >= 59 && y <= 70) cells.push([x, y]);
+  if (!cells.length) return;
+  kelkkaBusy = true;
+  const props = 'nimi_fi,www,lisatieto_fi,reitin_pituus_km,kunta_nimi_fi,yllapitaja,tyyppikoodi,the_geom';
+  try {
+    for (const [x, y] of cells) {
+      const url = 'https://lipas.fi/geoserver/ows?service=WFS&version=1.0.0&request=GetFeature'
+        + '&typeName=lipas:lipas_4421_moottorikelkkareitti,lipas:lipas_4422_moottorikelkkaura'
+        + `&outputFormat=application/json&srsName=EPSG:4326&propertyName=(${props})(${props})&bbox=${x},${y},${x + 1},${y + 1},EPSG:4326`;
+      const res = await fetch(url); const fc = await res.json();
+      for (const f of fc.features) kelkkaFeatures.set(f.id, f);
+      kelkkaCells.add(`${x},${y}`);
+    }
+    map.getSource('kelkka').setData({ type: 'FeatureCollection', features: [...kelkkaFeatures.values()] });
+  } catch (e) { toast('Kelkkareittien haku epäonnistui'); }
+  kelkkaBusy = false;
+}
+function showKelkkaPopup(f, lngLat) {
+  const p = f.properties;
+  const rows = [['Tyyppi', p.tyyppikoodi === 4421 ? 'Moottorikelkkareitti (virallinen)' : 'Moottorikelkkaura']];
+  if (p.reitin_pituus_km && p.reitin_pituus_km !== 'null') rows.push(['Pituus', `${String(p.reitin_pituus_km).replace('.', ',')} km`]);
+  if (p.kunta_nimi_fi && p.kunta_nimi_fi !== 'null') rows.push(['Kunta', p.kunta_nimi_fi]);
+  if (p.yllapitaja && p.yllapitaja !== 'null') rows.push(['Ylläpitäjä', p.yllapitaja]);
+  openPopup(lngLat, el('div', { class: 'popup' },
+    el('h3', {}, `🛷 ${p.nimi_fi && p.nimi_fi !== 'null' ? p.nimi_fi : 'Kelkkareitti'}`),
+    el('table', {}, rows.map(([k, v]) => el('tr', {}, el('td', {}, k), el('td', {}, v)))),
+    p.lisatieto_fi && p.lisatieto_fi !== 'null' ? el('div', { style: 'margin-top:6px;font-size:13px' }, p.lisatieto_fi) : null,
+    p.www && p.www !== 'null' ? el('div', { class: 'actions', style: 'margin-top:8px' },
+      el('a', { class: 'btn small', href: p.www, target: '_blank', rel: 'noopener' }, 'Reitin sivu ↗')) : null,
+    el('div', { class: 'sub', style: 'margin-top:6px' }, 'Lähde: LIPAS, Jyväskylän yliopisto (CC BY 4.0). Tarkista reitin kunto ja auki olo ylläpitäjältä.')));
+}
+let kelkkaMoveT = null;
+map.on('moveend', () => { if (layerState.kelkka) { clearTimeout(kelkkaMoveT); kelkkaMoveT = setTimeout(loadKelkka, 500); } });
+
 // ---------- Syvyystiedot (Traficom) ----------
 let depthState = 'none'; // none | testing | ok | failed
 async function setupDepth() {
@@ -640,6 +698,8 @@ function applyLayers() {
   clearInterval(shipTimer);
   if (layerState.ships) { loadShips(); shipTimer = setInterval(() => document.visibilityState === 'visible' && loadShips(), 30000); }
   vis('flights', layerState.flights);
+  for (const id of ['kelkka', 'kelkka-casing', 'kelkka-ura']) vis(id, layerState.kelkka);
+  if (layerState.kelkka) loadKelkka();
   clearInterval(flightTimer);
   if (layerState.flights) { loadFlights(); flightTimer = setInterval(() => document.visibilityState === 'visible' && loadFlights(), 15000); }
   if (layerState.depth && map.getZoom() < 8) toast('Syvyystiedot näkyvät lähempää (zoomaa sisään)');
@@ -708,6 +768,7 @@ const PANELS = {
       ['flights', '✈️ Lentoliikenne (ADS-B)', proxyUrl ? 'Päivittyy 15 s välein · max 460 km säteellä' : 'Vaatii välipalvelimen: Lisää → Välipalvelin'],
       ['depth', '🌊 Syvyysalueet ja -käyrät', 'Traficom · näkyy zoomattuna · ei navigointikäyttöön'],
       ['seamarks', '⚓ Merimerkit ja väylät', 'OpenSeaMap'],
+      ['kelkka', '🛷 Moottorikelkkareitit ja -urat', 'LIPAS · tumma = virallinen reitti, vaalea katkoviiva = ura'],
     ];
     for (const [key, label, sub] of items) {
       const cb = el('input', { type: 'checkbox', id: 'l-' + key }); cb.checked = !!layerState[key];
