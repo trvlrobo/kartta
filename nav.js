@@ -57,12 +57,14 @@ async function fetchRoute(from, to, mode) {
   if (!res.ok || !txt.trim().startsWith('{')) throw new Error('reittiä ei löytynyt');
   const f = JSON.parse(txt).features[0];
   const coords = f.geometry.coordinates.map((c) => [c[0], c[1]]);
-  const BR = { 2: ['turn', 'straight'], 3: ['turn', 'left'], 4: ['turn', 'slight left'], 5: ['turn', 'sharp left'], 6: ['turn', 'right'],
-    7: ['turn', 'slight right'], 8: ['turn', 'sharp right'], 9: ['turn', 'slight left'], 10: ['turn', 'slight right'], 13: ['turn', 'uturn'], 14: ['turn', 'uturn'] };
+  // BRouterin voicehint-koodit: 1 C, 2 TL, 3 TSLL, 4 TSHL, 5 TR, 6 TSLR, 7 TSHR, 8 KL, 9 KR, 10 TLU, 11 TU, 12 TRU, 14 RNDB, 15 RNLB
+  const BR = { 2: ['turn', 'left'], 3: ['turn', 'slight left'], 4: ['turn', 'sharp left'], 5: ['turn', 'right'],
+    6: ['turn', 'slight right'], 7: ['turn', 'sharp right'], 8: ['fork', 'slight left'], 9: ['fork', 'slight right'],
+    10: ['turn', 'uturn'], 11: ['turn', 'uturn'], 12: ['turn', 'uturn'], 14: ['roundabout', 'right'], 15: ['roundabout', 'left'] };
   const steps = [{ loc: coords[0], type: 'depart' }];
   for (const h of f.properties.voicehints || []) {
-    const [idx, cmd] = h; const t = BR[cmd]; if (!t || !coords[idx]) continue;
-    steps.push({ loc: coords[idx], type: t[0], mod: t[1], name: '' });
+    const [idx, cmd, exit] = h; const t = BR[cmd]; if (!t || !coords[idx]) continue;
+    steps.push({ loc: coords[idx], type: t[0], mod: t[1], exit: exit || undefined, name: '' });
   }
   steps.push({ loc: coords[coords.length - 1], type: 'arrive' });
   return { coords, distance: +f.properties['track-length'], duration: +f.properties['total-time'], steps };

@@ -73,6 +73,12 @@ function download(filename, text, mime) {
   const a = el('a', { href: url, download: filename }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+// Lisää puuttuva https:// (esim. 'www.ouka.fi/...'), hylkää muut kuin http(s)-osoitteet
+function safeUrl(u) {
+  u = String(u || '').trim(); if (!u || u === 'null') return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u.replace(/^\/+/, '');
+  return /^https?:\/\//i.test(u) ? u : null;
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
 
 // Dialogi, palauttaa lomakkeen arvot tai null
@@ -676,8 +682,8 @@ function showKelkkaPopup(f, lngLat) {
     el('h3', {}, `🛷 ${p.nimi_fi && p.nimi_fi !== 'null' ? p.nimi_fi : 'Kelkkareitti'}`),
     el('table', {}, rows.map(([k, v]) => el('tr', {}, el('td', {}, k), el('td', {}, v)))),
     p.lisatieto_fi && p.lisatieto_fi !== 'null' ? el('div', { style: 'margin-top:6px;font-size:13px' }, p.lisatieto_fi) : null,
-    p.www && p.www !== 'null' ? el('div', { class: 'actions', style: 'margin-top:8px' },
-      el('a', { class: 'btn small', href: p.www, target: '_blank', rel: 'noopener' }, 'Reitin sivu ↗')) : null,
+    safeUrl(p.www) ? el('div', { class: 'actions', style: 'margin-top:8px' },
+      el('a', { class: 'btn small', href: safeUrl(p.www), target: '_blank', rel: 'noopener' }, 'Reitin sivu ↗')) : null,
     el('div', { class: 'sub', style: 'margin-top:6px' }, 'Lähde: LIPAS, Jyväskylän yliopisto (CC BY 4.0). Tarkista reitin kunto ja auki olo ylläpitäjältä.')));
 }
 let kelkkaMoveT = null;

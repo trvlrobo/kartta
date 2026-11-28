@@ -136,7 +136,7 @@ function showSearchPin(lon, lat, title, sub, zoom, extra) {
     el('button', { class: 'btn small', onclick: () => { popup.remove(); searchMarker?.remove(); addPlaceAt(lon, lat); } }, '＋ Omiin paikkoihin'));
   const rows = [];
   if (extra?.phone) rows.push(el('div', {}, '📞 ', el('a', { href: 'tel:' + extra.phone }, extra.phone)));
-  if (extra?.website) rows.push(el('div', {}, el('a', { href: extra.website, target: '_blank', rel: 'noopener' }, 'Kotisivu ↗')));
+  if (safeUrl(extra?.website)) rows.push(el('div', {}, el('a', { href: safeUrl(extra.website), target: '_blank', rel: 'noopener' }, 'Kotisivu ↗')));
   openPopup([lon, lat], el('div', { class: 'popup' }, el('h3', {}, title), sub ? el('div', {}, sub) : null, ...rows,
     el('div', { class: 'sub' }, fmtCoord(lon, lat)), links));
 }
