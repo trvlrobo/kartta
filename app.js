@@ -32,7 +32,8 @@ const store = {
 };
 let places = store.get('places', []);
 let routes = store.get('routes', []);
-let layerState = store.get('layers', { cams: false, ships: false, depth: false, seamarks: false });
+let layerState = store.get('layers', { cams: false, ships: false, flights: false, depth: false, seamarks: false });
+let proxyUrl = store.get('proxy', '');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // ---------- Apurit ----------
@@ -150,6 +151,17 @@ map.on('load', () => {
       'icon-rotate': ['get', 'dir'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true,
       'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 12, 0.9] } });
 
+  // Lentokoneet
+  addPlaneIcons();
+  map.addSource('flights', { type: 'geojson', data: emptyFC() });
+  map.addLayer({ id: 'flights', type: 'symbol', source: 'flights',
+    layout: { 'icon-image': ['case', ['get', 'ground'], 'plane-ground', 'plane'],
+      'icon-rotate': ['get', 'track'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true,
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.55, 10, 0.9],
+      'text-field': ['step', ['zoom'], '', 8, ['get', 'flight']], 'text-size': 11, 'text-offset': [0, 1.3],
+      'text-anchor': 'top', 'text-optional': true, 'text-font': ['Noto Sans Regular'] },
+    paint: { 'text-color': '#003049', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+
   // Omat paikat päällimmäisenä
   map.addSource('places', { type: 'geojson', data: emptyFC() });
   addPlaceIcons();
@@ -166,11 +178,12 @@ map.on('load', () => {
   map.on('click', 'places', (e) => { if (!drawing && !placing) showPlacePopup(places.find((p) => p.id === e.features[0].properties.id)); });
   map.on('click', 'cams', (e) => { if (!drawing && !placing) showCamPopup(e.features[0]); });
   map.on('click', 'ships', (e) => { if (!drawing && !placing) showShipPopup(e.features[0]); });
+  map.on('click', 'flights', (e) => { if (!drawing && !placing) showFlightPopup(e.features[0]); });
   map.on('click', 'routes', (e) => {
     if (drawing || placing) return;
     const r = routes.find((x) => x.id === e.features[0].properties.id); if (r) showRoutePopup(r, e.lngLat);
   });
-  for (const id of ['places', 'cams', 'ships', 'routes']) {
+  for (const id of ['places', 'cams', 'ships', 'flights', 'routes']) {
     map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
   }
@@ -188,6 +201,19 @@ function addPlaceIcons() {
     g.font = '30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, s / 2, s / 2 - 2);
     map.addImage('pi-' + icon, g.getImageData(0, 0, s, s), { pixelRatio: 2 });
   }
+}
+function addPlaneIcons() {
+  const make = (color) => {
+    const s = 40, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
+    g.translate(s / 2, s / 2); g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath();
+    // Lentokoneen siluetti nokka ylöspäin
+    const p = [[0, -17], [2.5, -12], [2.5, -4], [16, 4], [16, 7], [2.5, 3], [2, 12], [6, 15], [6, 17], [0, 15.5],
+      [-6, 17], [-6, 15], [-2, 12], [-2.5, 3], [-16, 7], [-16, 4], [-2.5, -4], [-2.5, -12]];
+    p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); g.stroke();
+    return g.getImageData(0, 0, s, s);
+  };
+  map.addImage('plane', make('#f4a261'), { pixelRatio: 1 });
+  map.addImage('plane-ground', make('#8d99ae'), { pixelRatio: 1 });
 }
 function addShipIcons() {
   const make = (color, moving) => {
@@ -527,6 +553,49 @@ async function showShipPopup(f) {
 let shipMoveT = null;
 map.on('moveend', () => { if (layerState.ships) { clearTimeout(shipMoveT); shipMoveT = setTimeout(loadShips, 600); } });
 
+// ---------- Lentoliikenne (välipalvelimen kautta) ----------
+let flightTimer = null, flightAbort = null, flightWarned = false;
+async function loadFlights() {
+  if (!layerState.flights) return;
+  if (!proxyUrl) {
+    if (!flightWarned) { toast('Lentoliikenne tarvitsee välipalvelimen osoitteen: Lisää → Välipalvelin', 6000); flightWarned = true; }
+    return;
+  }
+  if (map.getZoom() < 5) { map.getSource('flights').setData(emptyFC()); return; }
+  const b = map.getBounds(), c = b.getCenter();
+  const nm = Math.min(250, Math.ceil(haversine([c.lng, c.lat], [b.getEast(), b.getNorth()]) / 1852));
+  flightAbort?.abort(); flightAbort = new AbortController();
+  try {
+    const res = await fetch(`${proxyUrl.replace(/\/$/, '')}/lennot?lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&dist=${nm}`, { signal: flightAbort.signal });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    map.getSource('flights').setData({ type: 'FeatureCollection', features: d.ac.map((a) => ({
+      type: 'Feature', geometry: { type: 'Point', coordinates: [a.lon, a.lat] },
+      properties: { ...a, track: a.track ?? 0, ground: !!a.ground, src: d.source } })) });
+  } catch (e) { if (e.name !== 'AbortError') toast('Lentojen haku epäonnistui: ' + e.message); }
+}
+function showFlightPopup(f) {
+  const a = f.properties;
+  const ft = a.alt === null || a.alt === undefined || a.alt === 'null' ? null : +a.alt;
+  const rows = [
+    ['Tunnus', a.flight || '–'], ['Rekisteri', a.reg || '–'], ['Konetyyppi', [a.type, a.desc].filter(Boolean).join(' · ') || '–'],
+    ['Korkeus', a.ground === true || a.ground === 'true' ? 'maassa' : ft !== null ? `${Math.round(ft * 0.3048).toLocaleString('fi-FI')} m (${ft.toLocaleString('fi-FI')} ft)` : '–'],
+    ['Nopeus', a.gs && a.gs !== 'null' ? `${Math.round(a.gs * 1.852)} km/h (${Math.round(a.gs)} kn)` : '–'],
+    ['Suunta', `${Math.round(a.track)}°`],
+  ];
+  if (a.vs && a.vs !== 'null' && Math.abs(a.vs) > 200) rows.push(['Pystynopeus', `${a.vs > 0 ? '↑' : '↓'} ${Math.abs(Math.round(a.vs * 0.00508 * 10) / 10)} m/s`]);
+  if (a.squawk) rows.push(['Squawk', a.squawk]);
+  const links = el('div', { class: 'actions', style: 'margin-top:8px' });
+  if (a.flight) links.append(el('a', { class: 'btn small', href: `https://www.flightradar24.com/${encodeURIComponent(a.flight)}`, target: '_blank', rel: 'noopener' }, 'Flightradar24 ↗'));
+  if (a.hex) links.append(el('a', { class: 'btn small', href: `https://globe.airplanes.live/?icao=${a.hex}`, target: '_blank', rel: 'noopener' }, 'Reitti & historia ↗'));
+  openPopup(f.geometry.coordinates, el('div', { class: 'popup' },
+    el('h3', {}, `✈️ ${a.flight || a.reg || a.hex}`),
+    el('table', {}, rows.map(([k, v]) => el('tr', {}, el('td', {}, k), el('td', {}, v)))), links,
+    el('div', { class: 'sub' }, `Lähde: ${a.src} (ADS-B, vapaaehtoisten vastaanottimet)`)));
+}
+let flightMoveT = null;
+map.on('moveend', () => { if (layerState.flights) { clearTimeout(flightMoveT); flightMoveT = setTimeout(loadFlights, 600); } });
+
 // ---------- Syvyystiedot (Traficom) ----------
 let depthState = 'none'; // none | testing | ok | failed
 async function setupDepth() {
@@ -570,6 +639,9 @@ function applyLayers() {
   if (layerState.cams) loadCams();
   clearInterval(shipTimer);
   if (layerState.ships) { loadShips(); shipTimer = setInterval(() => document.visibilityState === 'visible' && loadShips(), 30000); }
+  vis('flights', layerState.flights);
+  clearInterval(flightTimer);
+  if (layerState.flights) { loadFlights(); flightTimer = setInterval(() => document.visibilityState === 'visible' && loadFlights(), 15000); }
   if (layerState.depth && map.getZoom() < 8) toast('Syvyystiedot näkyvät lähempää (zoomaa sisään)');
 }
 function setLayer(key, on) { layerState[key] = on; store.set('layers', layerState); applyLayers(); }
@@ -633,6 +705,7 @@ const PANELS = {
     const items = [
       ['cams', '📷 Kelikamerat', 'Fintraffic, koko Suomi'],
       ['ships', '🚢 Laivaliikenne (AIS)', 'Fintraffic, Itämeri · päivittyy 30 s välein · zoomaa lähemmäs'],
+      ['flights', '✈️ Lentoliikenne (ADS-B)', proxyUrl ? 'Päivittyy 15 s välein · max 460 km säteellä' : 'Vaatii välipalvelimen: Lisää → Välipalvelin'],
       ['depth', '🌊 Syvyysalueet ja -käyrät', 'Traficom · näkyy zoomattuna · ei navigointikäyttöön'],
       ['seamarks', '⚓ Merimerkit ja väylät', 'OpenSeaMap'],
     ];
@@ -642,9 +715,25 @@ const PANELS = {
       body.append(el('label', { class: 'toggle', for: 'l-' + key }, cb, el('div', {}, el('div', {}, label), el('div', { class: 'sub' }, sub))));
     }
     if (depthError) body.append(el('div', { class: 'note', style: 'color:#c1121f' }, depthError));
-    body.append(el('div', { class: 'note' }, 'Tulossa: navigointi, lentoliikenne ja dieselin hinnat.'));
+    body.append(el('div', { class: 'note' }, 'Tulossa: navigointi ja dieselin hinnat.'));
   },
   more(body) {
+    const proxyInput = el('input', { type: 'url', placeholder: 'https://kartta.xxx.workers.dev',
+      style: 'width:100%;font-size:15px;padding:8px;border:1px solid #e5e7eb;border-radius:8px' });
+    proxyInput.value = proxyUrl;
+    body.append(el('h4', {}, 'Välipalvelin'),
+      el('div', { class: 'note', style: 'margin:0 0 8px' }, 'Lentoliikenne haetaan oman Cloudflare-välipalvelimen kautta.'),
+      proxyInput,
+      el('div', { class: 'actions', style: 'margin-top:8px' },
+        el('button', { class: 'btn primary', onclick: async () => {
+          const v = proxyInput.value.trim().replace(/\/$/, '');
+          if (v && !/^https:\/\//.test(v)) return toast('Osoitteen pitää alkaa https://');
+          proxyUrl = v; store.set('proxy', v); flightWarned = false;
+          if (!v) return toast('Välipalvelin poistettu');
+          try { const r = await fetch(v + '/'); const d = await r.json(); toast(d.ok ? 'Välipalvelin toimii ✓' : 'Vastaus outo'); }
+          catch { toast('Välipalvelimeen ei saatu yhteyttä', 5000); }
+          applyLayers();
+        } }, 'Tallenna ja testaa')));
     body.append(el('h4', {}, 'Varmuuskopio'),
       el('div', { class: 'note', style: 'margin:0 0 8px' }, 'Paikat ja reitit ovat vain tämän puhelimen selaimessa. Ota varmuuskopio silloin tällöin.'),
       el('div', { class: 'actions' },

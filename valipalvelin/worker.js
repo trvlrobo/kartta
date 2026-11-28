@@ -1,0 +1,74 @@
+/**
+ * Kartta-välipalvelin (Cloudflare Worker)
+ *
+ * Lentodatan palvelut eivät salli hakua suoraan selaimesta (CORS),
+ * joten tämä pieni palvelin hakee datan ja välittää sen Kartta-äpille.
+ *
+ * GET /lennot?lat=60.3&lon=24.9&dist=100   (dist merimaileina, max 250)
+ */
+
+// Vain oma äppi saa käyttää palvelinta
+const ALLOWED_ORIGINS = ['https://trvlrobo.github.io'];
+
+// Avoimet ADS-B-lähteet, kokeillaan järjestyksessä (kaikki readsb-yhteensopivia)
+const FLIGHT_SOURCES = [
+  (lat, lon, d) => `https://api.airplanes.live/v2/point/${lat}/${lon}/${d}`,
+  (lat, lon, d) => `https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/${d}`,
+  (lat, lon, d) => `https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/${d}`,
+];
+
+function cors(origin) {
+  const allow = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  return { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Methods': 'GET', 'Vary': 'Origin' };
+}
+const json = (data, status, origin, extra = {}) => new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(origin), ...extra },
+});
+
+async function flights(url, origin, ctx) {
+  const lat = Number(url.searchParams.get('lat')), lon = Number(url.searchParams.get('lon'));
+  const dist = Math.min(250, Math.max(5, Math.round(Number(url.searchParams.get('dist')) || 100)));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return json({ error: 'lat ja lon puuttuvat' }, 400, origin);
+
+  // Pyöristys ja 10 s välimuisti säästävät lähdepalveluita
+  const rl = lat.toFixed(1), rn = lon.toFixed(1);
+  const cacheKey = new Request(`https://kartta-cache/lennot/${rl}/${rn}/${dist}`);
+  const cache = caches.default;
+  const hit = await cache.match(cacheKey);
+  if (hit) { const body = await hit.text(); return new Response(body, { headers: { 'Content-Type': 'application/json', ...cors(origin) } }); }
+
+  const errors = [];
+  for (const src of FLIGHT_SOURCES) {
+    const target = src(rl, rn, dist);
+    try {
+      const res = await fetch(target, { headers: { 'User-Agent': 'kartta-pwa (oma kaytto)' }, cf: { cacheTtl: 0 } });
+      if (!res.ok) { errors.push(`${new URL(target).host}: ${res.status}`); continue; }
+      const data = await res.json();
+      const list = data.ac || data.aircraft || [];
+      const ac = list.filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon)).map((a) => ({
+        hex: a.hex, flight: (a.flight || '').trim(), reg: a.r || '', type: a.t || '', desc: a.desc || '',
+        lat: a.lat, lon: a.lon, alt: a.alt_baro === 'ground' ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
+        ground: a.alt_baro === 'ground', gs: a.gs ?? null, track: a.track ?? a.true_heading ?? null,
+        vs: a.baro_rate ?? a.geom_rate ?? null, squawk: a.squawk || '', cat: a.category || '',
+      }));
+      const body = JSON.stringify({ source: new URL(target).host, time: Date.now(), ac });
+      ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'Cache-Control': 'max-age=10' } })));
+      return new Response(body, { headers: { 'Content-Type': 'application/json', ...cors(origin) } });
+    } catch (e) {
+      errors.push(`${new URL(target).host}: ${e.message}`);
+    }
+  }
+  return json({ error: 'Lentodataa ei saatu', details: errors }, 502, origin);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const origin = request.headers.get('Origin') || '';
+    if (request.method === 'OPTIONS') return new Response(null, { headers: cors(origin) });
+    if (origin && !ALLOWED_ORIGINS.includes(origin)) return json({ error: 'Ei sallittu' }, 403, origin);
+    const url = new URL(request.url);
+    if (url.pathname === '/lennot') return flights(url, origin, ctx);
+    if (url.pathname === '/') return json({ ok: true, palvelu: 'Kartta-välipalvelin', polut: ['/lennot'] }, 200, origin);
+    return json({ error: 'Ei löydy' }, 404, origin);
+  },
+};

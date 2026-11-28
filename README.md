@@ -9,11 +9,12 @@ Oma karttaäppi omaan käyttöön (PWA, toimii Androidin kotinäytöltä).
 - **Laivaliikenne AIS** (Fintraffic Digitraffic, Itämeri)
 - **Syvyysalueet ja -käyrät** (Traficom WMS)
 - **Merimerkit** (OpenSeaMap)
+- **Lentoliikenne** ADS-B (vaatii välipalvelimen, ks. `valipalvelin/`)
 - Varmuuskopio JSON-tiedostona
 
 ## Tulossa
 - Navigointi kulkutavoittain (BRouter / OSRM)
-- Lentoliikenne (OpenSky, vaatii pienen välipalvelimen tunnuksille)
+
 - Dieselin halvimmat hinnat lähistöllä
 
 ## Tekniikka
