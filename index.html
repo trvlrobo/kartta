@@ -9,7 +9,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div id="map"></div>
@@ -36,6 +36,14 @@
     <button id="place-here" class="btn primary">Lisää tähän</button>
     <button id="place-cancel" class="btn">✕</button>
   </div>
+
+  <!-- Haku -->
+  <div id="searchbox">
+    <span class="s-icon">🔍</span>
+    <input id="q" type="search" placeholder="Hae paikkaa, yritystä, lentoa, kenttää, laivaa…" autocomplete="off" enterkeyhint="search">
+    <button id="q-clear" hidden aria-label="Tyhjennä">✕</button>
+  </div>
+  <div id="results" hidden></div>
 
   <nav id="toolbar">
     <button data-panel="places">📍<span>Paikat</span></button>
@@ -64,6 +72,7 @@
   <input type="file" id="file-input" accept=".gpx,.json,.geojson,application/gpx+xml,application/json" hidden>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
+  <script src="search.js?v=6"></script>
 </body>
 </html>

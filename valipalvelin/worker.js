@@ -61,6 +61,39 @@ async function flights(url, origin, ctx) {
   return json({ error: 'Lentodataa ei saatu', details: errors }, 502, origin);
 }
 
+// Lentohaku kutsutunnuksella tai rekisterillä: /lento?q=FIN123,AY123&reg=OH-LZA
+const LOOKUP_SOURCES = [
+  (kind, v) => `https://api.airplanes.live/v2/${kind}/${encodeURIComponent(v)}`,
+  (kind, v) => `https://api.adsb.lol/v2/${kind}/${encodeURIComponent(v)}`,
+];
+const slim = (a) => ({
+  hex: a.hex, flight: (a.flight || '').trim(), reg: a.r || '', type: a.t || '', desc: a.desc || '',
+  lat: a.lat, lon: a.lon, alt: a.alt_baro === 'ground' ? 0 : (a.alt_baro ?? a.alt_geom ?? null),
+  ground: a.alt_baro === 'ground', gs: a.gs ?? null, track: a.track ?? a.true_heading ?? null,
+  vs: a.baro_rate ?? a.geom_rate ?? null, squawk: a.squawk || '', cat: a.category || '',
+});
+async function lookup(url, origin) {
+  const qs = (url.searchParams.get('q') || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9]{3,8}$/.test(s)).slice(0, 4);
+  const reg = (url.searchParams.get('reg') || '').trim().toUpperCase();
+  const jobs = qs.map((c) => ['callsign', c]);
+  if (/^[A-Z0-9]{1,2}-?[A-Z0-9]{2,5}$/.test(reg)) jobs.push(['reg', reg]);
+  if (!jobs.length) return json({ ac: [] }, 200, origin);
+  const found = new Map(); let source = '';
+  for (const [kind, v] of jobs) {
+    for (const src of LOOKUP_SOURCES) {
+      const target = src(kind, v);
+      try {
+        const res = await fetch(target, { headers: { 'User-Agent': 'kartta-pwa (oma kaytto)' } });
+        if (!res.ok) continue;
+        const d = await res.json();
+        for (const a of d.ac || d.aircraft || []) if (Number.isFinite(a.lat)) found.set(a.hex, slim(a));
+        source = new URL(target).host; break;
+      } catch { /* seuraava lähde */ }
+    }
+  }
+  return json({ source, ac: [...found.values()] }, 200, origin);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
@@ -68,7 +101,8 @@ export default {
     if (origin && !ALLOWED_ORIGINS.includes(origin)) return json({ error: 'Ei sallittu' }, 403, origin);
     const url = new URL(request.url);
     if (url.pathname === '/lennot') return flights(url, origin, ctx);
-    if (url.pathname === '/') return json({ ok: true, palvelu: 'Kartta-välipalvelin', polut: ['/lennot'] }, 200, origin);
+    if (url.pathname === '/lento') return lookup(url, origin);
+    if (url.pathname === '/') return json({ ok: true, palvelu: 'Kartta-välipalvelin', versio: 2, polut: ['/lennot', '/lento'] }, 200, origin);
     return json({ error: 'Ei löydy' }, 404, origin);
   },
 };

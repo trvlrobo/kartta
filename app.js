@@ -568,7 +568,7 @@ let shipMoveT = null;
 map.on('moveend', () => { if (layerState.ships) { clearTimeout(shipMoveT); shipMoveT = setTimeout(loadShips, 600); } });
 
 // ---------- Lentoliikenne (välipalvelimen kautta) ----------
-let flightTimer = null, flightAbort = null, flightWarned = false;
+let flightTimer = null, flightAbort = null, flightWarned = false, lastFlights = [], lastFlightSource = '';
 async function loadFlights() {
   if (!layerState.flights) return;
   if (!proxyUrl) {
@@ -583,6 +583,7 @@ async function loadFlights() {
     const res = await fetch(`${proxyUrl.replace(/\/$/, '')}/lennot?lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&dist=${nm}`, { signal: flightAbort.signal });
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || res.status);
+    lastFlights = d.ac; lastFlightSource = d.source;
     map.getSource('flights').setData({ type: 'FeatureCollection', features: d.ac.map((a) => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [a.lon, a.lat] },
       properties: { ...a, track: a.track ?? 0, ground: !!a.ground, src: d.source } })) });
