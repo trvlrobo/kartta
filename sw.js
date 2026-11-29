@@ -1,7 +1,7 @@
 // Välimuisti sovelluksen kuorelle: avautuu myös heikolla yhteydellä.
 // Karttaruudut ja rajapintadata haetaan aina verkosta.
-const CACHE = 'kartta-v14';
-const SHELL = ['./', 'index.html', 'app.js?v=14', 'style.css?v=14', 'search.js?v=14', 'nav.js?v=14', 'fuel.js?v=14', 'lipas.js?v=14', 'data/airports.json?v=1', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+const CACHE = 'kartta-v15';
+const SHELL = ['./', 'index.html', 'app.js?v=15', 'style.css?v=15', 'search.js?v=15', 'nav.js?v=15', 'fuel.js?v=15', 'lipas.js?v=15', 'data/airports.json?v=1', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 
 self.addEventListener('install', (e) => {

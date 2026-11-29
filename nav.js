@@ -139,7 +139,7 @@ const navFoot = el('div', { id: 'navfoot', hidden: true },
 document.body.append(navBar, navFoot);
 $('#nav-stop').onclick = () => stopNav('Navigointi lopetettu');
 $('#nav-voice').onclick = () => { const on = !store.get('navVoice', true); store.set('navVoice', on); $('#nav-voice').textContent = on ? '🔊' : '🔇'; };
-$('#nav-center').onclick = () => { if (nav) { nav.follow = true; if (nav.pos) followCamera(nav.pos, nav.heading); } };
+$('#nav-center').onclick = () => { if (nav) { setFollow(true); if (nav.pos) followCamera(nav.pos, nav.heading); } };
 $('#nav-voice').textContent = store.get('navVoice', true) ? '🔊' : '🔇';
 
 function speak(text) {
@@ -183,7 +183,7 @@ async function startNav(dest, name, mode) {
   nav.watchId = navigator.geolocation.watchPosition(onNavPos, (e) => toast('GPS: ' + e.message),
     { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
   await keepAwake();
-  setTimeout(() => { if (nav) { nav.follow = true; followCamera(nav.pos, null); } }, 2500);
+  setTimeout(() => { if (nav) { setFollow(true); followCamera(nav.pos, null); } }, 2500);
 }
 function stopNav(msg) {
   if (!nav) return;
@@ -194,7 +194,20 @@ function stopNav(msg) {
   map.easeTo({ pitch: 0, bearing: 0 });
   if (msg) toast(msg);
 }
-map.on('dragstart', () => { if (nav) nav.follow = false; });
+// Seuranta keskeytyy vain käyttäjän omasta kosketuksesta (siirto, zoomaus, kierto) ja palaa itsestään 10 s kuluttua
+const FOLLOW_RESUME_MS = 10000;
+function setFollow(on) {
+  if (!nav) return;
+  nav.follow = on;
+  $('#nav-center').classList.toggle('primary', !on);
+}
+for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) {
+  map.on(ev, (e) => { if (nav && e.originalEvent) { nav.userMovedAt = Date.now(); setFollow(false); } });
+}
+// Palattaessa äppiin (näyttö päälle, toisesta sovelluksesta) kartta keskitetään heti
+document.addEventListener('visibilitychange', () => {
+  if (nav && document.visibilityState === 'visible') { setFollow(true); if (nav.pos) followCamera(nav.pos, nav.heading); }
+});
 
 function followCamera(pos, heading) {
   const car = nav && nav.mode === 'auto';
@@ -207,6 +220,7 @@ async function onNavPos(p) {
   const pos = [p.coords.longitude, p.coords.latitude]; myPos = pos; nav.pos = pos;
   const speed = p.coords.speed || 0;
   if (p.coords.heading != null && !isNaN(p.coords.heading) && speed > 1.5) nav.heading = p.coords.heading;
+  if (!nav.follow && Date.now() - (nav.userMovedAt || 0) > FOLLOW_RESUME_MS) setFollow(true);
   if (nav.follow) followCamera(pos, nav.heading);
   // Pois reitiltä → uusi reitti
   const s = snap(nav.route, pos);
